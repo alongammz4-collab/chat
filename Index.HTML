@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CRH</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body, html { background-color: #1e1e2e; height: 100%; width: 100%; overflow: hidden; position: fixed; }
+        .auth-container { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #1e1e2e; display: flex; justify-content: center; align-items: center; z-index: 10; padding: 20px; }
+        .auth-card { background: #252538; padding: 30px; border-radius: 12px; width: 100%; max-width: 400px; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,0.3); }
+        .auth-card h2 { color: #c2caf5; margin-bottom: 20px; }
+        .auth-card input { width: 100%; background: #313244; border: none; padding: 12px; border-radius: 6px; color: #cdd6f4; margin-bottom: 15px; outline: none; font-size: 1rem; }
+        .auth-btn { width: 100%; background: #c2caf5; color: #11111b; border: none; padding: 12px; border-radius: 6px; font-weight: bold; cursor: pointer; font-size: 1rem; margin-bottom: 10px; }
+        .auth-toggle { color: #89b4fa; font-size: 0.9rem; cursor: pointer; text-decoration: underline; background: none; border: none; }
+        .chat-container { width: 100%; height: 100%; background: #252538; display: flex; flex-direction: column; display: none; }
+        .chat-header { background: #11111b; color: #c2caf5; padding: 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #45475a; gap: 10px; }
+        .header-buttons { display: flex; gap: 8px; }
+        .admin-btn { background: #a6e3a1; color: #11111b; border: none; padding: 6px 12px; border-radius: 6px; font-weight: bold; cursor: pointer; display: none; }
+        .logout-btn { background: #c2caf5; color: #11111b; border: none; padding: 6px 12px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+        .chat-box { flex: 1; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; background-color: #181825; -webkit-overflow-scrolling: touch; }
+        .message { max-width: 85%; padding: 12px 16px; border-radius: 16px; line-height: 1.4; font-size: 1rem; word-break: break-word; }
+        .user-message { background: #89b4fa; color: #11111b; align-self: flex-end; border-bottom-right-radius: 4px; }
+        .ai-message { background: #c2caf5; color: #11111b; align-self: flex-start; border-bottom-left-radius: 4px; }
+        
+        /* Thinking dots animation classes */
+        .thinking-dots { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; }
+        .thinking-dots span { width: 6px; height: 6px; background-color: #11111b; border-radius: 50%; display: inline-block; animation: bounce 1.4s infinite ease-in-out both; }
+        .thinking-dots span:nth-child(1) { animation-delay: -0.32s; }
+        .thinking-dots span:nth-child(2) { animation-delay: -0.16s; }
+        
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1.0); }
+        }
+
+        .chat-input-area { display: flex; padding: 12px; background: #11111b; gap: 8px; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+        .chat-input-area input { flex: 1; background: #313244; border: none; padding: 14px; border-radius: 8px; color: #cdd6f4; font-size: 1rem; outline: none; }
+        .send-btn { background: #c2caf5; color: #11111b; border: none; padding: 0 20px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+        .admin-panel { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #11111b; z-index: 20; display: none; flex-direction: column; padding: 20px; }
+        .admin-panel h2 { color: #a6e3a1; margin-bottom: 20px; }
+        .admin-split { display: flex; flex: 1; gap: 20px; overflow: hidden; }
+        .user-list { background: #1e1e2e; border-radius: 8px; padding: 15px; width: 40%; overflow-y: auto; color: #cdd6f4; list-style: none; }
+        .user-item { padding: 12px; border-bottom: 1px solid #313244; font-size: 0.95rem; cursor: pointer; border-radius: 4px; transition: background 0.2s; }
+        .user-item:hover { background: #313244; }
+        .chat-viewer { background: #181825; border-radius: 8px; padding: 15px; width: 60%; display: flex; flex-direction: column; border: 1px solid #313244; }
+        .viewer-box { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 10px; background: #1e1e2e; border-radius: 6px; }
+        .close-admin-btn { background: #c2caf5; color: #11111b; border: none; padding: 12px; border-radius: 6px; font-weight: bold; margin-top: 15px; cursor: pointer; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="authScreen" class="auth-container">
+    <div class="auth-card">
+        <h2 id="authTitle">CRH Login</h2>
+        <input type="email" id="authEmail" placeholder="Email Address">
+        <input type="password" id="authPassword" placeholder="Password">
+        <button class="auth-btn" id="mainAuthBtn">Log In</button>
+        <button class="auth-toggle" id="toggleAuthBtn">Don't have an account? Sign Up</button>
+    </div>
+</div>
+
+<div id="chatScreen" class="chat-container">
+    <div class="chat-header">
+        <span>✨ CRH ✨</span>
+        <div class="header-buttons">
+            <button class="admin-btn" id="adminBtn">⚙️ Admin Panel</button>
+            <button class="logout-btn" id="logoutBtn">Log Out</button>
+        </div>
+    </div>
+    <div class="chat-box" id="chatBox">
+        <div class="message ai-message">Hey there! I'm maybe a AI but I'm not advanced as Gemini or Chatgpt</div>
+    </div>
+    <div class="chat-input-area">
+        <input type="text" id="userInput" placeholder="Say something silly... (Use !learn [fact] to teach me!)">
+        <button class="send-btn" id="sendBtn">Send</button>
+    </div>
+</div>
+
+<div id="adminPanel" class="admin-panel">
+    <h2>Panel</h2>
+    <div class="admin-split">
+        <ul id="userList" class="user-list">
+            <li class="user-item">Fetching database accounts...</li>
+        </ul>
+        <div class="chat-viewer">
+            <h3 id="viewerTitle" style="color: #89b4fa; margin-bottom: 10px;">Select a user to inspect logs</h3>
+            <div id="viewerBox" class="viewer-box"></div>
+        </div>
+    </div>
+    <button class="close-admin-btn" id="closeAdminBtn">Back to Chat</button>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getFirestore, doc, setDoc, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyBzsvNCqUkrFqZe3BRldeXl-KgqfxGuFJo",
+        authDomain: "ai-chat-762a8.firebaseapp.com",
+        projectId: "ai-chat-762a8",
+        storageBucket: "ai-chat-762a8.firebasestorage.app",
+        messagingSenderId: "564160848445",
+        appId: "1:564160848445:web:6cfaa97dacef3ce9888054",
+        measurementId: "G-81X1D9CN2N"
+    };
+
+    let app, auth, db, currentUser;
+    let isLoginMode = true;
+
+    const authScreen = document.getElementById('authScreen');
+    const chatScreen = document.getElementById('chatScreen');
+    const adminPanel = document.getElementById('adminPanel');
+    const emailInput = document.getElementById('authEmail');
+    const passwordInput = document.getElementById('authPassword');
+    const mainAuthBtn = document.getElementById('mainAuthBtn');
+    const toggleAuthBtn = document.getElementById('toggleAuthBtn');
+    const authTitle = document.getElementById('authTitle');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const adminBtn = document.getElementById('adminBtn');
+    const closeAdminBtn = document.getElementById('closeAdminBtn');
+    const userListElement = document.getElementById('userList');
+    const viewerBox = document.getElementById('viewerBox');
+    const viewerTitle = document.getElementById('viewerTitle');
+    const userInput = document.getElementById('userInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                authScreen.style.display = 'none';
+                chatScreen.style.display = 'flex';
+                adminBtn.style.display = (user.email === 'alongammz4@gmail.com') ? 'block' : 'none';
+            } else {
+                authScreen.style.display = 'flex';
+                chatScreen.style.display = 'none';
+                adminPanel.style.display = 'none';
+            }
+        });
+    } catch (e) {
+        console.error(e);
+    }
+
+    toggleAuthBtn.addEventListener('click', () => {
+        isLoginMode = !isLoginMode;
+        authTitle.innerText = isLoginMode ? "Login to SillyChat" : "Create SillyAccount";
+        mainAuthBtn.innerText = isLoginMode ? "Log In" : "Sign Up";
+        toggleAuthBtn.innerText = isLoginMode ? "Don't have an account? Sign Up" : "Already have an account? Log In";
+    });
+
+    mainAuthBtn.addEventListener('click', async () => {
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
+        if (!email || !password) return alert("Fields cannot be empty.");
+
+        try {
+            if (isLoginMode) {
+                await signInWithEmailAndPassword(auth, email, password);
+            } else {
+                const credential = await createUserWithEmailAndPassword(auth, email, password);
+                await setDoc(doc(db, "users", credential.user.uid), {
+                    uid: credential.user.uid,
+                    email: email,
+                    registeredAt: new Date().toISOString()
+                });
+            }
+        } catch (error) {
+            alert(error.message);
+        }
+    });
+
+    logoutBtn.addEventListener('click', () => { if (auth) signOut(auth); });
+
+    adminBtn.addEventListener('click', async () => {
+        adminPanel.style.display = 'flex';
+        userListElement.innerHTML = '<li class="user-item">Fetching database accounts...</li>';
+        viewerBox.innerHTML = '';
+        viewerTitle.innerText = "Select a user to inspect logs";
+        
+        try {
+            const querySnapshot = await getDocs(collection(db, "users"));
+            userListElement.innerHTML = '';
+            
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const targetUid = data.uid || docSnap.id; 
+                if (!data.email) return;
+
+                const li = document.createElement('li');
+                li.className = 'user-item';
+                li.innerText = `📧 ${data.email}`;
+                li.addEventListener('click', () => loadUserChatLogs(targetUid, data.email));
+                userListElement.appendChild(li);
+            });
+        } catch (error) {
+            userListElement.innerHTML = `<li class="user-item" style="color:#f38ba8;">Query failure: ${error.message}</li>`;
+        }
+    });
+
+    async function loadUserChatLogs(uid, email) {
+        viewerTitle.innerText = `Inspecting: ${email}`;
+        viewerBox.innerHTML = '<p style="color:#a6adc8; padding:10px;">Loading message logs...</p>';
+        
+        try {
+            const targetCollection = collection(db, "users", uid, "messages");
+            const querySnapshot = await getDocs(targetCollection);
+            viewerBox.innerHTML = '';
+
+            if (querySnapshot.empty) {
+                viewerBox.innerHTML = '<p style="color:#a6adc8; padding:10px;">This user has no recorded messages.</p>';
+                return;
+            }
+
+            const messages = [];
+            querySnapshot.forEach((docSnap) => {
+                const mData = docSnap.data();
+                if (mData && mData.text) messages.push(mData);
+            });
+            
+            messages.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+
+            messages.forEach((data) => {
+                const msgDiv = document.createElement('div');
+                msgDiv.className = `message ${data.sender === 'user' ? 'user-message' : 'ai-message'}`;
+                msgDiv.style.margin = '4px 0';
+                msgDiv.innerText = data.text;
+                viewerBox.appendChild(msgDiv);
+            });
+            viewerBox.scrollTop = viewerBox.scrollHeight;
+        } catch (error) {
+            viewerBox.innerHTML = `<p style="color:#f38ba8; padding:10px;">Failed to load logs: ${error.message}</p>`;
+        }
+    }
+
+    closeAdminBtn.addEventListener('click', () => { adminPanel.style.display = 'none'; });
+
+    async function getUserMemory(uid) {
+        let memoryText = "";
+        try {
+            const memoryCollection = collection(db, "users", uid, "memory");
+            const querySnapshot = await getDocs(memoryCollection);
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                if (data && data.fact) {
+                    memoryText += `- ${data.fact}\n`;
+                }
+            });
+        } catch (e) {
+            console.error("Error loading memory context:", e);
+        }
+        return memoryText;
+    }
+
+    async function sendMessage() {
+        const messageText = userInput.value.trim();
+        if (!messageText) return;
+
+        appendMessage(messageText, 'user-message');
+        userInput.value = '';
+
+        if (!db || !currentUser) return;
+
+        // --- Memory Storage Processing Phase ---
+        if (messageText.toLowerCase().startsWith('!learn ')) {
+            const factToLearn = messageText.substring(7).trim();
+            
+            if (!factToLearn) {
+                appendMessage("Learn what? You forgot to tell me! >~<", 'ai-message');
+                return;
+            }
+
+            const loadingId = 'loading-' + Date.now();
+            appendThinkingIndicator(loadingId);
+
+            try {
+                await addDoc(collection(db, "users", currentUser.uid, "memory"), {
+                    fact: factToLearn,
+                    timestamp: new Date().getTime()
+                });
+                
+                await addDoc(collection(db, "users", currentUser.uid, "messages"), {
+                    text: messageText,
+                    sender: 'user',
+                    timestamp: new Date().getTime()
+                });
+
+                const successResponse = `Got it! I've memorized: "${factToLearn}"! o(≧▽≦)o`;
+                document.getElementById(loadingId).innerHTML = successResponse;
+                
+                await addDoc(collection(db, "users", currentUser.uid, "messages"), {
+                    text: successResponse,
+                    sender: 'ai',
+                    timestamp: new Date().getTime()
+                });
+            } catch (e) {
+                document.getElementById(loadingId).innerHTML = "Oh noes! I couldn't save that! ┐(‘～`;)┌";
+            }
+            return; 
+        }
+
+        // --- Normal Chat Generation Phase ---
+        try {
+            await addDoc(collection(db, "users", currentUser.uid, "messages"), {
+                text: messageText,
+                sender: 'user',
+                timestamp: new Date().getTime()
+            });
+        } catch(e) { console.error(e); }
+
+        const loadingId = 'loading-' + Date.now();
+        appendThinkingIndicator(loadingId);
+
+        try {
+            const savedMemories = await getUserMemory(currentUser.uid);
+            
+            let systemPrompt = "You are a silly, funny, energetic, and extremely cute AI sidekick. Use lots of silly text faces like >~<, ^-^, (っ*´∀｀*)っ, and o(≧▽≦)o in every reply. Keep answers short, goofy, and playful!";
+            
+            if (savedMemories) {
+                systemPrompt += " Facts you learned from this user: " + savedMemories.replace(/\n/g, " ");
+            }
+
+            // Using URLSearchParams safely structures parameters to prevent API 500 errors
+            const params = new URLSearchParams({
+                system: systemPrompt
+            });
+
+            const url = `https://text.pollinations.ai/${encodeURIComponent(messageText)}?${params.toString()}`;
+            
+            const response = await fetch(url);
+            if (!response.ok) throw new Error();
+            
+            const aiText = await response.text();
+            document.getElementById(loadingId).innerHTML = aiText;
+
+            try {
+                await addDoc(collection(db, "users", currentUser.uid, "messages"), {
+                    text: aiText,
+                    sender: 'ai',
+                    timestamp: new Date().getTime()
+                });
+            } catch(e) { console.error(e); }
+        } catch (error) {
+            document.getElementById(loadingId).innerHTML = "Oh noes! My brain glitched! Try again! ┐(‘～`;)┌";
+        }
+    }
+
+    sendBtn.addEventListener('click', sendMessage);
+    userInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') sendMessage(); });
+
+    function appendMessage(text, className, id = null) {
+        const chatBox = document.getElementById('chatBox');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = `message ${className}`;
+        if (id) messageDiv.id = id;
+        messageDiv.innerText = text;
+        chatBox.appendChild(messageDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function appendThinkingIndicator(id) {
+        const chatBox = document.getElementById('chatBox');
+        const messageDiv = document.createElement('div');
+        messageDiv.className = 'message ai-message';
+        messageDiv.id = id;
+        messageDiv.innerHTML = `
+            <div class="thinking-dots">
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+        `;
+        chatBox.appendChild(messageDiv);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+</script>
+</body>
+</html>
